@@ -70,9 +70,15 @@ npm run dev
 
 Connect MetaMask to Anvil (chain ID `31337`) or Sepolia, depending on the address configured.
 
-## Project status
+## Sepolia deployment
 
-The Solidity contract, 13 Foundry tests, local deployment script, and wallet-connected responsive frontend are implemented. The Sepolia address will be added here after the public test deployment.
+The current public test deployment is on Ethereum Sepolia (chain ID `11155111`):
+
+- Contract: `0x899242958266e1032D5B7Eac26B88dea82AdD955`
+- Explorer: [View MzansiProof on Sepolia Etherscan](https://sepolia.etherscan.io/address/0x899242958266e1032D5B7Eac26B88dea82AdD955)
+- Deployment transaction: [View deployment transaction](https://sepolia.etherscan.io/tx/0x4dc758d60fd3c667c99d9ee971fe978322de9a54aae9944f7a844248d1290597)
+
+The Solidity contract, 13 Foundry tests, deployment script, and wallet-connected responsive frontend are implemented. The local frontend `.env` should point to this address when MetaMask is connected to Sepolia.
 
 ## Documentation
 
