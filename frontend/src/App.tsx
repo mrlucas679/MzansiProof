@@ -1,9 +1,28 @@
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  ClipboardCheck,
+  ExternalLink,
+  FileCheck2,
+  FilePlus2,
+  Fingerprint,
+  LockKeyhole,
+  RefreshCw,
+  ShieldCheck,
+  UserRoundCog,
+  WalletCards,
+  X,
+} from 'lucide-react'
 import { BrowserProvider, Contract, isAddress, keccak256, toUtf8Bytes } from 'ethers'
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { mzansiProofAbi } from './contract'
+import evidenceSeal from './assets/evidence-seal.svg'
 import './App.css'
 
 type ClaimStatus = 'Pending' | 'Verified' | 'Rejected'
+type WorkspaceTab = 'registry' | 'submit' | 'verifiers'
 
 type SkillClaim = {
   id: bigint
@@ -39,6 +58,8 @@ function App() {
   const [account, setAccount] = useState('')
   const [chainId, setChainId] = useState<bigint | null>(null)
   const [claims, setClaims] = useState<DisplayClaim[]>([])
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('registry')
+  const [expandedClaimId, setExpandedClaimId] = useState<string | null>(null)
   const [isVerifier, setIsVerifier] = useState(false)
   const [isOwner, setIsOwner] = useState(false)
   const [isLoadingClaims, setIsLoadingClaims] = useState(false)
@@ -50,9 +71,7 @@ function App() {
   const hasWallet = Boolean(window.ethereum)
 
   const getProvider = useCallback(() => {
-    if (!window.ethereum) {
-      throw new Error('MetaMask was not detected. Install the extension to continue.')
-    }
+    if (!window.ethereum) throw new Error('MetaMask was not detected. Install the extension to continue.')
     return new BrowserProvider(window.ethereum)
   }, [])
 
@@ -65,10 +84,8 @@ function App() {
     setIsLoadingClaims(true)
     try {
       const provider = getProvider()
-      const [network, registry] = await Promise.all([
-        provider.getNetwork(),
-        Promise.resolve(new Contract(contractAddress, mzansiProofAbi, provider)),
-      ])
+      const network = await provider.getNetwork()
+      const registry = new Contract(contractAddress, mzansiProofAbi, provider)
       const nextClaimId = await registry.nextClaimId()
       const claimRequests = Array.from({ length: Number(nextClaimId - 1n) }, (_, index) =>
         registry.getClaim(index + 1),
@@ -87,6 +104,9 @@ function App() {
         ])
         setIsOwner(owner.toLowerCase() === connectedAccount.toLowerCase())
         setIsVerifier(Boolean(verifierApproved))
+      } else {
+        setIsOwner(false)
+        setIsVerifier(false)
       }
     } catch (loadError) {
       setError(describeError(loadError))
@@ -104,7 +124,6 @@ function App() {
       const accounts = (await window.ethereum?.request({ method })) as string[]
       const activeAccount = accounts?.[0] ?? ''
       setAccount(activeAccount)
-
       const network = await provider.getNetwork()
       setChainId(network.chainId)
       await loadRegistry(activeAccount)
@@ -114,29 +133,28 @@ function App() {
   }, [getProvider, loadRegistry])
 
   useEffect(() => {
-    if (!window.ethereum) {
-      return undefined
-    }
-
+    if (!window.ethereum) return undefined
     const refresh = () => void connectWallet(false)
     window.ethereum.on('accountsChanged', refresh)
     window.ethereum.on('chainChanged', refresh)
     void connectWallet(false)
-
     return () => {
       window.ethereum?.removeListener('accountsChanged', refresh)
       window.ethereum?.removeListener('chainChanged', refresh)
     }
   }, [connectWallet])
 
-  const sendTransaction = async (label: string, action: (registry: Contract) => Promise<{ wait: () => Promise<unknown> }>) => {
+  const sendTransaction = async (
+    label: string,
+    action: (registry: Contract) => Promise<{ wait: () => Promise<unknown> }>,
+  ) => {
     if (!account) {
       setError('Connect MetaMask before sending a transaction.')
-      return
+      return false
     }
     if (!isConfigured) {
       setError('Set VITE_CONTRACT_ADDRESS before sending a transaction.')
-      return
+      return false
     }
 
     setPendingAction(label)
@@ -149,8 +167,10 @@ function App() {
       await transaction.wait()
       setNotice(`${label} confirmed on-chain.`)
       await loadRegistry(account)
+      return true
     } catch (transactionError) {
       setError(describeError(transactionError))
+      return false
     } finally {
       setPendingAction('')
     }
@@ -158,7 +178,8 @@ function App() {
 
   const handleSubmitClaim = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const formData = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const formData = new FormData(form)
     const skill = String(formData.get('skill') ?? '').trim()
     const description = String(formData.get('description') ?? '').trim()
     const evidenceURI = String(formData.get('evidenceURI') ?? '').trim()
@@ -175,15 +196,19 @@ function App() {
     }
 
     const evidenceHash = keccak256(toUtf8Bytes(evidenceURI))
-    await sendTransaction('Skill claim submission', (registry) =>
+    const submitted = await sendTransaction('Skill claim submission', (registry) =>
       registry.submitClaim(skill, description, evidenceURI, evidenceHash),
     )
-    event.currentTarget.reset()
+    if (submitted) {
+      form.reset()
+      setActiveTab('registry')
+    }
   }
 
   const handleVerifierUpdate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const formData = new FormData(event.currentTarget)
+    const form = event.currentTarget
+    const formData = new FormData(form)
     const verifier = String(formData.get('verifier') ?? '').trim()
     const approved = formData.get('approved') === 'true'
 
@@ -191,10 +216,10 @@ function App() {
       setError('Enter a valid verifier wallet address.')
       return
     }
-    await sendTransaction(approved ? 'Verifier approval' : 'Verifier removal', (registry) =>
+    const updated = await sendTransaction(approved ? 'Verifier approval' : 'Verifier removal', (registry) =>
       registry.setVerifier(verifier, approved),
     )
-    event.currentTarget.reset()
+    if (updated) form.reset()
   }
 
   const networkLabel = useMemo(() => {
@@ -204,111 +229,170 @@ function App() {
     return `Chain ${chainId.toString()}`
   }, [chainId])
 
+  const reviewClaim = (claim: DisplayClaim, decision: 'Verify' | 'Reject') => {
+    void sendTransaction(`${decision} claim`, (registry) =>
+      decision === 'Verify' ? registry.verifyClaim(claim.id) : registry.rejectClaim(claim.id),
+    )
+  }
+
   return (
-    <main className="shell">
+    <main className="app-shell">
       <header className="topbar">
-        <div>
-          <p className="eyebrow">Community skill attestation</p>
-          <h1>MzansiProof</h1>
-        </div>
-        <button className="wallet-button" type="button" onClick={() => void connectWallet()} disabled={!hasWallet}>
-          {account ? shortenAddress(account) : hasWallet ? 'Connect MetaMask' : 'MetaMask unavailable'}
-        </button>
-      </header>
-
-      <section className="intro" aria-labelledby="purpose-heading">
-        <p className="intro-label">Practical evidence, reviewable on-chain</p>
-        <h2 id="purpose-heading">Give real-world skills a durable verification trail.</h2>
-        <p>
-          Submit a public evidence link. An approved verifier can record a review decision that anyone can inspect.
-        </p>
-      </section>
-
-      {!isConfigured && (
-        <aside className="notice warning" role="status">
-          Contract address not configured. Copy <code>frontend/.env.example</code> to <code>frontend/.env</code> and set a deployed address.
-        </aside>
-      )}
-      {error && <aside className="notice error" role="alert">{error}</aside>}
-      {notice && <aside className="notice success" role="status">{notice}</aside>}
-
-      <section className="network-strip" aria-label="Wallet and network status">
-        <div><span>Wallet</span><strong>{account ? shortenAddress(account) : 'Not connected'}</strong></div>
-        <div><span>Network</span><strong>{networkLabel}</strong></div>
-        <div><span>Contract</span><strong>{isConfigured ? shortenAddress(contractAddress) : 'Awaiting deployment'}</strong></div>
-      </section>
-
-      <div className="workspace">
-        <section className="panel submission-panel" aria-labelledby="submit-heading">
-          <p className="section-kicker">01 / Claim</p>
-          <h2 id="submit-heading">Submit practical experience</h2>
-          <p className="muted">Only submit public links. Do not place private or sensitive information on-chain.</p>
-          <form onSubmit={(event) => void handleSubmitClaim(event)}>
-            <label>Skill<input name="skill" maxLength={120} placeholder="Solar panel installation" required /></label>
-            <label>Description<textarea name="description" maxLength={500} placeholder="Installed a small residential solar system" rows={4} required /></label>
-            <label>Evidence URL<input name="evidenceURI" type="url" placeholder="https://github.com/..." required /></label>
-            <p className="field-note">The app hashes the evidence URL before sending the claim transaction.</p>
-            <button type="submit" disabled={Boolean(pendingAction) || !account || !isConfigured}>
-              {pendingAction === 'Skill claim submission' ? 'Confirming claim…' : 'Submit claim'}
-            </button>
-          </form>
-        </section>
-
-        <section className="panel verifier-panel" aria-labelledby="verifier-heading">
-          <p className="section-kicker">02 / Governance</p>
-          <h2 id="verifier-heading">Verifier access</h2>
-          {isOwner ? (
-            <form onSubmit={(event) => void handleVerifierUpdate(event)}>
-              <label>Verifier wallet<input name="verifier" placeholder="0x..." required /></label>
-              <label>Permission<select name="approved" defaultValue="true"><option value="true">Approve verifier</option><option value="false">Remove verifier</option></select></label>
-              <button type="submit" disabled={Boolean(pendingAction)}>{pendingAction.includes('Verifier') ? 'Confirming change…' : 'Update verifier'}</button>
-            </form>
-          ) : (
-            <p className="muted">Only the contract owner can manage verifiers. Your current wallet is {isVerifier ? 'an approved verifier.' : 'not an approved verifier.'}</p>
-          )}
-        </section>
-      </div>
-
-      <section className="claims-section" aria-labelledby="claims-heading">
-        <div className="section-heading">
-          <div><p className="section-kicker">03 / Registry</p><h2 id="claims-heading">On-chain claims</h2></div>
-          <button className="text-button" type="button" onClick={() => void loadRegistry(account)} disabled={isLoadingClaims || !isConfigured}>
-            {isLoadingClaims ? 'Refreshing…' : 'Refresh'}
+        <a className="brand" href="#top" aria-label="MzansiProof home">
+          <span className="brand-mark" aria-hidden="true"><Fingerprint size={24} /></span>
+          <span>Mzansi<span>Proof</span></span>
+        </a>
+        <p className="brand-line">Community-verified skills. On-chain. For Mzansi.</p>
+        <div className="topbar-actions">
+          <div className="network-chip"><span className={chainId ? 'live-dot' : 'live-dot offline'} /> <span>{networkLabel}</span></div>
+          <button className="wallet-button" type="button" onClick={() => void connectWallet()} disabled={!hasWallet}>
+            <WalletCards size={18} />
+            {account ? shortenAddress(account) : hasWallet ? 'Connect wallet' : 'MetaMask unavailable'}
           </button>
         </div>
+      </header>
 
-        {isLoadingClaims ? <p className="empty-state">Loading claims from the connected network…</p> : claims.length === 0 ? (
-          <p className="empty-state">No claims are available on this contract yet.</p>
-        ) : (
-          <div className="claim-list">
-            {claims.map((claim) => <ClaimCard key={claim.id.toString()} claim={claim} canReview={isVerifier && account.toLowerCase() !== claim.claimant.toLowerCase()} pendingAction={pendingAction} onReview={(decision) => void sendTransaction(`${decision} claim`, (registry) => decision === 'Verify' ? registry.verifyClaim(claim.id) : registry.rejectClaim(claim.id))} />)}
+      <section className="hero" id="top" aria-labelledby="purpose-heading">
+        <div className="hero-copy">
+          <h1 id="purpose-heading">Practical skills.<br />Public proof.</h1>
+          <p>Submit evidence of real work. An approved verifier records a decision that anyone can inspect on-chain.</p>
+          <div className="hero-actions">
+            <button type="button" onClick={() => setActiveTab('submit')}><FilePlus2 size={18} /> Submit a claim</button>
+            <button className="secondary-button" type="button" onClick={() => setActiveTab('registry')}>Inspect registry</button>
           </div>
+          <div className="trust-docket"><ShieldCheck size={20} /><p><strong>Trust stays human.</strong><span>Records stay public and inspectable.</span></p></div>
+        </div>
+        <div className="seal-stage"><div className="seal-visual"><img src={evidenceSeal} alt="MzansiProof evidence protocol seal" /><div className="seal-caption"><strong>MzansiProof protocol seal</strong><span>Version 01</span></div></div><p>Evidence fingerprint + verifier decision + on-chain timestamp</p></div>
+        <div className="custody" aria-label="Every claim follows three steps">
+          <h2>Chain of custody</h2>
+          <ol>
+            <li><span><FileCheck2 size={20} /></span><div><strong>Submitted</strong><p>Wallet records the claim and evidence link.</p></div></li>
+            <li><span><Fingerprint size={20} /></span><div><strong>Fingerprint sealed</strong><p>A tamper-evident hash is written on-chain.</p></div></li>
+            <li><span><ClipboardCheck size={20} /></span><div><strong>Human reviewed</strong><p>An approved verifier records the verdict.</p></div></li>
+          </ol>
+        </div>
+      </section>
+
+      <div className="status-rail" aria-label="Connected contract status">
+        <div><span>Wallet</span><strong className={account ? 'data-value' : ''}>{account ? shortenAddress(account) : 'Not connected'}</strong></div>
+        <div><span>Network</span><strong>{networkLabel}</strong></div>
+        <div><span>Contract</span><strong className={isConfigured ? 'data-value' : ''}>{isConfigured ? shortenAddress(contractAddress) : 'Not configured'}</strong></div>
+        <div><span>Access</span><strong>{isOwner ? 'Contract owner' : isVerifier ? 'Approved verifier' : 'Public viewer'}</strong></div>
+      </div>
+
+      <div className="message-stack" aria-live="polite">
+        {!isConfigured && <aside className="message warning"><CircleAlert size={19} /><span>Contract not configured. Set <code>VITE_CONTRACT_ADDRESS</code> in <code>frontend/.env</code>.</span></aside>}
+        {error && <aside className="message error" role="alert"><X size={19} /><span>{error}</span></aside>}
+        {notice && <aside className="message success"><Check size={19} /><span>{notice}</span></aside>}
+      </div>
+
+      <section className="operating-bench" aria-label="MzansiProof workspace">
+        <nav className="tabs" aria-label="Workspace sections">
+          <button className={activeTab === 'registry' ? 'active' : ''} onClick={() => setActiveTab('registry')} type="button"><FileCheck2 size={18} /> Public registry <span>{claims.length}</span></button>
+          <button className={activeTab === 'submit' ? 'active' : ''} onClick={() => setActiveTab('submit')} type="button"><FilePlus2 size={18} /> Submit claim</button>
+          <button className={activeTab === 'verifiers' ? 'active' : ''} onClick={() => setActiveTab('verifiers')} type="button"><UserRoundCog size={18} /> Verifier controls <span>{isOwner ? 'Owner' : <LockKeyhole size={13} />}</span></button>
+        </nav>
+
+        {activeTab === 'registry' && (
+          <RegistryPanel
+            account={account}
+            claims={claims}
+            expandedClaimId={expandedClaimId}
+            isConfigured={isConfigured}
+            isLoading={isLoadingClaims}
+            isVerifier={isVerifier}
+            pendingAction={pendingAction}
+            onExpand={setExpandedClaimId}
+            onRefresh={() => void loadRegistry(account)}
+            onReview={reviewClaim}
+            onSubmit={() => setActiveTab('submit')}
+          />
+        )}
+        {activeTab === 'submit' && (
+          <SubmissionPanel account={account} isConfigured={isConfigured} pendingAction={pendingAction} onSubmit={handleSubmitClaim} />
+        )}
+        {activeTab === 'verifiers' && (
+          <VerifierPanel account={account} isOwner={isOwner} isVerifier={isVerifier} pendingAction={pendingAction} onSubmit={handleVerifierUpdate} />
         )}
       </section>
+
+      <footer><p>MzansiProof records public attestations, not private identity documents.</p><p>Built for Ethereum Sepolia and local Anvil.</p></footer>
     </main>
   )
 }
 
-function ClaimCard({ claim, canReview, pendingAction, onReview }: { claim: DisplayClaim; canReview: boolean; pendingAction: string; onReview: (decision: 'Verify' | 'Reject') => void }) {
+function RegistryPanel({ account, claims, expandedClaimId, isConfigured, isLoading, isVerifier, pendingAction, onExpand, onRefresh, onReview, onSubmit }: {
+  account: string
+  claims: DisplayClaim[]
+  expandedClaimId: string | null
+  isConfigured: boolean
+  isLoading: boolean
+  isVerifier: boolean
+  pendingAction: string
+  onExpand: (id: string | null) => void
+  onRefresh: () => void
+  onReview: (claim: DisplayClaim, decision: 'Verify' | 'Reject') => void
+  onSubmit: () => void
+}) {
+  return <div className="bench-panel registry-panel">
+    <div className="panel-heading">
+      <div><h2>Public claim registry</h2><p>Every record below is read directly from the connected contract.</p></div>
+      <button className="secondary-button" type="button" onClick={onRefresh} disabled={isLoading || !isConfigured}><RefreshCw size={17} className={isLoading ? 'spin' : ''} />{isLoading ? 'Reading chain…' : 'Refresh records'}</button>
+    </div>
+    {isLoading ? <div className="empty-state"><RefreshCw className="spin" /><strong>Reading contract records</strong><p>Fetching claims from the connected network.</p></div> : claims.length === 0 ? (
+      <div className="empty-state"><FilePlus2 /><strong>No claims recorded yet</strong><p>Start the registry by submitting public evidence of a practical skill.</p><button type="button" onClick={onSubmit}>Submit the first claim</button></div>
+    ) : (
+      <div className="claim-ledger">
+        <div className="ledger-head" aria-hidden="true"><span>Claim</span><span>Skill</span><span>Claimant</span><span>Submitted</span><span>Status</span><span /></div>
+        {claims.map((claim) => {
+          const claimId = claim.id.toString()
+          const expanded = expandedClaimId === claimId
+          const canReview = isVerifier && account.toLowerCase() !== claim.claimant.toLowerCase()
+          return <article className={`claim-row ${expanded ? 'expanded' : ''}`} key={claimId}>
+            <button className="claim-summary" type="button" onClick={() => onExpand(expanded ? null : claimId)} aria-expanded={expanded}>
+              <span className="serial">MP-{claimId.padStart(4, '0')}</span>
+              <strong>{claim.skill}</strong>
+              <span className="data-text">{shortenAddress(claim.claimant)}</span>
+              <span>{formatTimestamp(claim.submittedAt)}</span>
+              <StatusMark status={claim.status} />
+              {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </button>
+            {expanded && <ClaimDetails claim={claim} canReview={canReview} pendingAction={pendingAction} onReview={onReview} />}
+          </article>
+        })}
+      </div>
+    )}
+  </div>
+}
+
+function ClaimDetails({ claim, canReview, pendingAction, onReview }: { claim: DisplayClaim; canReview: boolean; pendingAction: string; onReview: (claim: DisplayClaim, decision: 'Verify' | 'Reject') => void }) {
   const reviewed = claim.status !== 'Pending'
-  return <article className="claim-card">
-    <div className="claim-head"><span className={`status ${claim.status.toLowerCase()}`}>{claim.status}</span><span className="claim-id">Claim #{claim.id.toString()}</span></div>
-    <h3>{claim.skill}</h3><p>{claim.description}</p>
-    <dl><div><dt>Claimant</dt><dd>{shortenAddress(claim.claimant)}</dd></div><div><dt>Submitted</dt><dd>{formatTimestamp(claim.submittedAt)}</dd></div>{reviewed && <><div><dt>Verifier</dt><dd>{shortenAddress(claim.verifier)}</dd></div><div><dt>Reviewed</dt><dd>{formatTimestamp(claim.reviewedAt)}</dd></div></>}</dl>
-    <a href={claim.evidenceURI} target="_blank" rel="noreferrer">Open evidence ↗</a>
-    <p className="hash">Evidence hash: {shortenHash(claim.evidenceHash)}</p>
-    {canReview && !reviewed && <div className="review-actions"><button type="button" onClick={() => onReview('Verify')} disabled={Boolean(pendingAction)}>{pendingAction === 'Verify claim' ? 'Confirming…' : 'Verify'}</button><button className="reject-button" type="button" onClick={() => onReview('Reject')} disabled={Boolean(pendingAction)}>{pendingAction === 'Reject claim' ? 'Confirming…' : 'Reject'}</button></div>}
-  </article>
+  return <div className="claim-details">
+    <div className="detail-block"><h3>Claim details</h3><dl><div><dt>Skill</dt><dd>{claim.skill}</dd></div><div><dt>Description</dt><dd>{claim.description}</dd></div><div><dt>Claim ID</dt><dd>MP-{claim.id.toString().padStart(4, '0')}</dd></div></dl></div>
+    <div className="detail-block"><h3>Evidence seal</h3><dl><div><dt>Claimant</dt><dd className="data-text">{claim.claimant}</dd></div><div><dt>Evidence hash</dt><dd className="data-text">{claim.evidenceHash}</dd></div><div><dt>Submitted</dt><dd>{formatTimestamp(claim.submittedAt)}</dd></div></dl><a href={claim.evidenceURI} target="_blank" rel="noreferrer">Open public evidence <ExternalLink size={15} /></a></div>
+    <div className="detail-block"><h3>Review record</h3>{reviewed ? <dl><div><dt>Decision</dt><dd><StatusMark status={claim.status} /></dd></div><div><dt>Verifier</dt><dd className="data-text">{claim.verifier}</dd></div><div><dt>Reviewed</dt><dd>{formatTimestamp(claim.reviewedAt)}</dd></div></dl> : <p className="pending-copy">This claim is sealed and awaiting an approved verifier.</p>}{canReview && !reviewed && <div className="review-actions"><button type="button" onClick={() => onReview(claim, 'Verify')} disabled={Boolean(pendingAction)}><ShieldCheck size={17} />{pendingAction === 'Verify claim' ? 'Confirming…' : 'Verify claim'}</button><button className="reject-button" type="button" onClick={() => onReview(claim, 'Reject')} disabled={Boolean(pendingAction)}><X size={17} />{pendingAction === 'Reject claim' ? 'Confirming…' : 'Reject claim'}</button></div>}</div>
+  </div>
+}
+
+function SubmissionPanel({ account, isConfigured, pendingAction, onSubmit }: { account: string; isConfigured: boolean; pendingAction: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  return <div className="bench-panel form-layout"><div className="form-intro"><h2>Submit practical experience</h2><p>Your wallet becomes the claimant identity. The evidence URL and its generated hash become part of a permanent public record.</p><div className="privacy-note"><LockKeyhole size={20} /><div><strong>Keep personal data off-chain</strong><p>Use a public portfolio, GitHub, video, or document link. Never submit ID numbers, home addresses, private certificates, or confidential client data.</p></div></div></div><form className="docket-form" onSubmit={(event) => void onSubmit(event)}><label>Skill name<input name="skill" maxLength={120} placeholder="Solar panel installation" required /></label><label>Work completed<textarea name="description" maxLength={500} placeholder="Installed a small residential solar system" rows={5} required /></label><label>Public evidence URL<input name="evidenceURI" type="url" placeholder="https://github.com/your-work" required /></label><div className="hash-preview"><Fingerprint size={20} /><div><strong>Evidence fingerprint</strong><p>The app generates a keccak256 hash from this URL before the transaction is sent.</p></div></div><button className="submit-record" type="submit" disabled={Boolean(pendingAction) || !account || !isConfigured}><FileCheck2 size={18} />{pendingAction === 'Skill claim submission' ? 'Confirm transaction in MetaMask…' : account ? 'Submit claim on-chain' : 'Connect wallet to submit'}</button></form></div>
+}
+
+function VerifierPanel({ account, isOwner, isVerifier, pendingAction, onSubmit }: { account: string; isOwner: boolean; isVerifier: boolean; pendingAction: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  return <div className="bench-panel form-layout"><div className="form-intro"><h2>Verifier access</h2><p>The contract owner controls who may record review decisions. This is a known centralisation limit of the MVP.</p><div className="access-stamp"><UserRoundCog size={28} /><div><span>Connected role</span><strong>{isOwner ? 'Contract owner' : isVerifier ? 'Approved verifier' : account ? 'Public viewer' : 'Wallet not connected'}</strong></div></div></div>{isOwner ? <form className="docket-form" onSubmit={(event) => void onSubmit(event)}><label>Verifier wallet address<input name="verifier" placeholder="0x..." required /></label><label>Permission<select name="approved" defaultValue="true"><option value="true">Approve verifier</option><option value="false">Remove verifier</option></select></label><p className="form-guidance">Approving a wallet gives it authority to verify or reject any pending claim except its own.</p><button className="submit-record" type="submit" disabled={Boolean(pendingAction)}><ShieldCheck size={18} />{pendingAction.includes('Verifier') ? 'Confirm change in MetaMask…' : 'Update verifier access'}</button></form> : <div className="restricted"><LockKeyhole size={30} /><h3>Owner access required</h3><p>Connect the wallet that deployed this contract to approve or remove verifiers.</p></div>}</div>
+}
+
+function StatusMark({ status }: { status: ClaimStatus }) {
+  return <span className={`status-mark ${status.toLowerCase()}`}>{status === 'Verified' ? <Check size={14} /> : status === 'Rejected' ? <X size={14} /> : <span className="status-dot" />}{status}</span>
 }
 
 function describeError(error: unknown) {
-  if (typeof error === 'object' && error && 'code' in error && error.code === 4001) return 'Transaction was cancelled in MetaMask.'
+  if (typeof error === 'object' && error && 'code' in error && error.code === 4001) return 'Transaction was cancelled in MetaMask. No change was written on-chain.'
   if (error instanceof Error) return error.message.replace(/^execution reverted: /, '')
-  return 'The requested blockchain action could not be completed.'
+  return 'The blockchain action could not be completed. Check the connected network and try again.'
 }
 
 function shortenAddress(value: string) { return `${value.slice(0, 6)}…${value.slice(-4)}` }
-function shortenHash(value: string) { return `${value.slice(0, 10)}…${value.slice(-8)}` }
 function formatTimestamp(value: bigint) { return new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(Number(value) * 1000)) }
 
 export default App
