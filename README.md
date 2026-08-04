@@ -8,6 +8,58 @@ Practical skills are often scattered across portfolios, GitHub repositories, vid
 
 Blockchain is appropriate for the record of the decision because the claimant, verifier, evidence hash, status, and timestamps can be checked without trusting a private database. It does not prove that evidence is truthful, and it does not replace human judgement.
 
+## How the system works
+
+```mermaid
+flowchart LR
+    C[Claimant wallet] -->|Submit skill and evidence| UI[React interface]
+    V[Approved verifier wallet] -->|Inspect and decide| UI
+    P[Public visitor] -->|Read claims| UI
+    UI <-->|ethers.js JSON-RPC| SC[MzansiProof smart contract]
+    SC --> S[(On-chain claim state)]
+    SC --> E[Submission and review events]
+    URI[Public evidence URL] -. inspected by .-> V
+    SC -->|Stores evidence fingerprint| H[Evidence hash]
+```
+
+There is no application backend or private database. The interface reads shared contract state and sends signed transactions directly to the configured Ethereum network.
+
+## Claim lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: Claimant submits claim
+    Pending --> Verified: Different approved verifier approves
+    Pending --> Rejected: Different approved verifier rejects
+    Verified --> [*]
+    Rejected --> [*]
+```
+
+A review is final. The contract rejects self-review, review attempts from unapproved wallets, unknown claim IDs, and attempts to review the same claim twice.
+
+## Peer-review journey
+
+```mermaid
+sequenceDiagram
+    actor C as Claimant
+    participant UI as MzansiProof UI
+    participant SC as Smart contract
+    actor V as Approved verifier
+    actor P as Public visitor
+
+    C->>UI: Enter skill, description and evidence URL
+    UI->>SC: submitClaim(...)
+    SC-->>UI: ClaimSubmitted event and Pending state
+    V->>UI: Open the public claim
+    V->>UI: Inspect linked evidence
+    V->>SC: verifyClaim(id) or rejectClaim(id)
+    SC-->>UI: ClaimReviewed event and final state
+    P->>SC: Read claim
+    SC-->>P: Claimant, status, verifier and timestamps
+```
+
+In local demo mode, the **Owner** and **Claimant** buttons switch between two deterministic Anvil test accounts. Both may review other people’s claims, but neither receives review controls for its own claims.
+
 ## MVP actions
 
 - Connect an injected Ethereum wallet for Sepolia, or use the local demo accounts on Anvil.
@@ -23,6 +75,23 @@ Each claim stores its ID, claimant wallet, skill, description, evidence URL, evi
 Never store identity documents, home addresses, private certificates, confidential client information, or raw private evidence on a public blockchain. URLs can disappear, so the hash is a tamper-evident fingerprint—not a guarantee that the evidence remains available or is accurate.
 
 The contract owner controls the verifier list. This is a deliberate centralisation limitation in the beginner MVP.
+
+### Trust boundaries
+
+```mermaid
+flowchart TB
+    OWNER[Contract owner] -->|Approves or removes| VERIFIERS[Verifier list]
+    VERIFIERS -->|Authorises review| REVIEW[Final review decision]
+    CLAIMANT[Claimant] -->|Controls| CLAIM[Claim content and evidence link]
+    CONTRACT[Smart contract] -->|Enforces| RULES[Permissions, self-review block, single review]
+    EXTERNAL[External website] -->|Hosts| EVIDENCE[Public evidence]
+
+    CONTRACT -. cannot guarantee .-> TRUTH[Evidence truthfulness]
+    CONTRACT -. cannot guarantee .-> AVAILABILITY[Future URL availability]
+    WALLET[Wallet address] -. does not automatically prove .-> IDENTITY[Real-world identity]
+```
+
+The blockchain makes the recorded attestation tamper-resistant and attributable. It does not make external evidence permanent, verify a person’s legal identity, or remove the need for human judgement.
 
 ## Technology
 
