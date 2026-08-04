@@ -15,7 +15,7 @@ import {
   WalletCards,
   X,
 } from 'lucide-react'
-import { BrowserProvider, Contract, isAddress, keccak256, toUtf8Bytes } from 'ethers'
+import { BrowserProvider, Contract, JsonRpcProvider, isAddress, keccak256, toUtf8Bytes } from 'ethers'
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { mzansiProofAbi } from './contract'
 import evidenceSeal from './assets/evidence-seal.svg'
@@ -52,6 +52,7 @@ declare global {
 }
 
 const contractAddress = import.meta.env.VITE_CONTRACT_ADDRESS?.trim() ?? ''
+const readRpcUrl = import.meta.env.VITE_SEPOLIA_RPC_URL?.trim() ?? ''
 const statusLabels: ClaimStatus[] = ['Pending', 'Verified', 'Rejected']
 
 function App() {
@@ -75,6 +76,13 @@ function App() {
     return new BrowserProvider(window.ethereum)
   }, [])
 
+  const getReadProvider = useCallback((useWallet = false) => {
+    if (useWallet && window.ethereum) return new BrowserProvider(window.ethereum)
+    if (readRpcUrl) return new JsonRpcProvider(readRpcUrl)
+    if (window.ethereum) return new BrowserProvider(window.ethereum)
+    throw new Error('No wallet or read-only Sepolia RPC is configured.')
+  }, [])
+
   const loadRegistry = useCallback(async (connectedAccount?: string) => {
     if (!isConfigured) {
       setClaims([])
@@ -83,17 +91,14 @@ function App() {
 
     setIsLoadingClaims(true)
     try {
-      const provider = getProvider()
+      const provider = getReadProvider(Boolean(connectedAccount))
       const network = await provider.getNetwork()
       const registry = new Contract(contractAddress, mzansiProofAbi, provider)
       const nextClaimId = await registry.nextClaimId()
       const claimRequests = Array.from({ length: Number(nextClaimId - 1n) }, (_, index) =>
         registry.getClaim(index + 1),
       )
-      const loadedClaims = (await Promise.all(claimRequests)).map((claim: SkillClaim) => ({
-        ...claim,
-        status: statusLabels[Number(claim.status)],
-      }))
+      const loadedClaims = (await Promise.all(claimRequests)).map((claim) => normalizeClaim(claim))
       setClaims(loadedClaims.reverse())
       setChainId(network.chainId)
 
@@ -113,11 +118,15 @@ function App() {
     } finally {
       setIsLoadingClaims(false)
     }
-  }, [getProvider, isConfigured])
+  }, [getReadProvider, isConfigured])
 
   const connectWallet = useCallback(async (requestAccounts = true) => {
     setError('')
     setNotice('')
+    if (!window.ethereum) {
+      setError('No wallet extension was detected. Open this app in Chrome or Edge with Rabby or MetaMask installed, then click Connect wallet again.')
+      return
+    }
     try {
       const provider = getProvider()
       const method = requestAccounts ? 'eth_requestAccounts' : 'eth_accounts'
@@ -143,6 +152,10 @@ function App() {
       window.ethereum?.removeListener('chainChanged', refresh)
     }
   }, [connectWallet])
+
+  useEffect(() => {
+    if (readRpcUrl) void loadRegistry()
+  }, [loadRegistry])
 
   const sendTransaction = async (
     label: string,
@@ -245,9 +258,9 @@ function App() {
         <p className="brand-line">Community-verified skills. On-chain. For Mzansi.</p>
         <div className="topbar-actions">
           <div className="network-chip"><span className={chainId ? 'live-dot' : 'live-dot offline'} /> <span>{networkLabel}</span></div>
-          <button className="wallet-button" type="button" onClick={() => void connectWallet()} disabled={!hasWallet}>
+          <button className="wallet-button" type="button" onClick={() => void connectWallet()}>
             <WalletCards size={18} />
-            {account ? shortenAddress(account) : hasWallet ? 'Connect wallet' : 'MetaMask unavailable'}
+            {account ? shortenAddress(account) : hasWallet ? 'Connect wallet' : 'Install wallet'}
           </button>
         </div>
       </header>
@@ -309,7 +322,7 @@ function App() {
           />
         )}
         {activeTab === 'submit' && (
-          <SubmissionPanel account={account} isConfigured={isConfigured} pendingAction={pendingAction} onSubmit={handleSubmitClaim} />
+          <SubmissionPanel account={account} hasWallet={hasWallet} isConfigured={isConfigured} pendingAction={pendingAction} onConnect={() => void connectWallet()} onSubmit={handleSubmitClaim} />
         )}
         {activeTab === 'verifiers' && (
           <VerifierPanel account={account} isOwner={isOwner} isVerifier={isVerifier} pendingAction={pendingAction} onSubmit={handleVerifierUpdate} />
@@ -319,6 +332,26 @@ function App() {
       <footer><p>MzansiProof records public attestations, not private identity documents.</p><p>Built for Ethereum Sepolia and local Anvil.</p></footer>
     </main>
   )
+}
+
+function normalizeClaim(rawClaim: unknown): DisplayClaim {
+  const claim = rawClaim as Partial<SkillClaim> & { [index: number]: unknown }
+  function get<T>(named: T | undefined, index: number, fallback: T): T {
+    return named ?? (claim[index] as T | undefined) ?? fallback
+  }
+  const statusIndex = Number(get(claim.status, 6, 0))
+  return {
+    id: get(claim.id, 0, 0n),
+    claimant: get(claim.claimant, 1, ''),
+    skill: get(claim.skill, 2, 'Untitled claim'),
+    description: get(claim.description, 3, ''),
+    evidenceURI: get(claim.evidenceURI, 4, ''),
+    evidenceHash: get(claim.evidenceHash, 5, ''),
+    status: statusLabels[statusIndex] ?? 'Pending',
+    verifier: get(claim.verifier, 7, ''),
+    submittedAt: get(claim.submittedAt, 8, 0n),
+    reviewedAt: get(claim.reviewedAt, 9, 0n),
+  }
 }
 
 function RegistryPanel({ account, claims, expandedClaimId, isConfigured, isLoading, isVerifier, pendingAction, onExpand, onRefresh, onReview, onSubmit }: {
@@ -374,8 +407,8 @@ function ClaimDetails({ claim, canReview, pendingAction, onReview }: { claim: Di
   </div>
 }
 
-function SubmissionPanel({ account, isConfigured, pendingAction, onSubmit }: { account: string; isConfigured: boolean; pendingAction: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  return <div className="bench-panel form-layout"><div className="form-intro"><h2>Submit practical experience</h2><p>Your wallet becomes the claimant identity. The evidence URL and its generated hash become part of a permanent public record.</p><div className="privacy-note"><LockKeyhole size={20} /><div><strong>Keep personal data off-chain</strong><p>Use a public portfolio, GitHub, video, or document link. Never submit ID numbers, home addresses, private certificates, or confidential client data.</p></div></div></div><form className="docket-form" onSubmit={(event) => void onSubmit(event)}><label>Skill name<input name="skill" maxLength={120} placeholder="Solar panel installation" required /></label><label>Work completed<textarea name="description" maxLength={500} placeholder="Installed a small residential solar system" rows={5} required /></label><label>Public evidence URL<input name="evidenceURI" type="url" placeholder="https://github.com/your-work" required /></label><div className="hash-preview"><Fingerprint size={20} /><div><strong>Evidence fingerprint</strong><p>The app generates a keccak256 hash from this URL before the transaction is sent.</p></div></div><button className="submit-record" type="submit" disabled={Boolean(pendingAction) || !account || !isConfigured}><FileCheck2 size={18} />{pendingAction === 'Skill claim submission' ? 'Confirm transaction in MetaMask…' : account ? 'Submit claim on-chain' : 'Connect wallet to submit'}</button></form></div>
+function SubmissionPanel({ account, hasWallet, isConfigured, pendingAction, onConnect, onSubmit }: { account: string; hasWallet: boolean; isConfigured: boolean; pendingAction: string; onConnect: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  return <div className="bench-panel form-layout"><div className="form-intro"><h2>Submit practical experience</h2><p>Your wallet becomes the claimant identity. The evidence URL and its generated hash become part of a permanent public record.</p><div className="privacy-note"><LockKeyhole size={20} /><div><strong>Keep personal data off-chain</strong><p>Use a public portfolio, GitHub, video, or document link. Never submit ID numbers, home addresses, private certificates, or confidential client data.</p></div></div></div><form className="docket-form" onSubmit={(event) => void onSubmit(event)}><label>Skill name<input name="skill" maxLength={120} placeholder="Solar panel installation" required /></label><label>Work completed<textarea name="description" maxLength={500} placeholder="Installed a small residential solar system" rows={5} required /></label><label>Public evidence URL<input name="evidenceURI" type="url" placeholder="https://github.com/your-work" required /></label><div className="hash-preview"><Fingerprint size={20} /><div><strong>Evidence fingerprint</strong><p>The app generates a keccak256 hash from this URL before the transaction is sent.</p></div></div><button className="submit-record" type="submit" disabled={Boolean(pendingAction) || !account || !isConfigured}><FileCheck2 size={18} />{pendingAction === 'Skill claim submission' ? 'Confirm transaction in MetaMask…' : account ? 'Submit claim on-chain' : 'Connect wallet to submit'}</button>{!account && <div className="form-guidance"><strong>{hasWallet ? 'Wallet required before submitting' : 'MetaMask is not available here'}</strong><p>{hasWallet ? 'Connect your wallet above, then return here and submit the claim.' : 'Open this app in Chrome or Edge with MetaMask installed to sign the transaction.'}</p>{hasWallet && <button className="text-action" type="button" onClick={onConnect}>Connect wallet now</button>}</div>}</form></div>
 }
 
 function VerifierPanel({ account, isOwner, isVerifier, pendingAction, onSubmit }: { account: string; isOwner: boolean; isVerifier: boolean; pendingAction: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
