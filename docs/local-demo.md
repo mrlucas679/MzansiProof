@@ -10,6 +10,8 @@ docker compose up
 
 Open http://localhost:5173. Anvil's JSON-RPC endpoint is http://localhost:8545 and its chain ID is `31337`.
 
+When `VITE_DEMO_MODE=true` is configured locally, the top bar shows **Owner** and **Claimant** buttons. Use **Claimant** to submit a claim, then switch to **Owner** to approve a verifier. These buttons sign through local Anvil test keys only; they are intentionally unavailable for Sepolia deployments.
+
 ## Test accounts
 
 Anvil creates deterministic accounts with test ETH. Import these keys into a browser wallet only on the local Anvil network:

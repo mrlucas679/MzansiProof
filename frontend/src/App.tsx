@@ -15,7 +15,7 @@ import {
   WalletCards,
   X,
 } from 'lucide-react'
-import { BrowserProvider, Contract, JsonRpcProvider, isAddress, keccak256, toUtf8Bytes } from 'ethers'
+import { BrowserProvider, Contract, JsonRpcProvider, Wallet, isAddress, keccak256, toUtf8Bytes } from 'ethers'
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { mzansiProofAbi } from './contract'
 import evidenceSeal from './assets/evidence-seal.svg'
@@ -53,6 +53,11 @@ declare global {
 
 const contractAddress = import.meta.env.VITE_CONTRACT_ADDRESS?.trim() ?? ''
 const readRpcUrl = import.meta.env.VITE_SEPOLIA_RPC_URL?.trim() ?? ''
+const demoMode = import.meta.env.VITE_DEMO_MODE === 'true'
+const demoAccounts = [
+  { label: 'Owner', key: import.meta.env.VITE_DEMO_OWNER_KEY?.trim() ?? '' },
+  { label: 'Claimant', key: import.meta.env.VITE_DEMO_CLAIMANT_KEY?.trim() ?? '' },
+]
 const statusLabels: ClaimStatus[] = ['Pending', 'Verified', 'Rejected']
 
 function App() {
@@ -67,9 +72,11 @@ function App() {
   const [pendingAction, setPendingAction] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [demoPrivateKey, setDemoPrivateKey] = useState('')
 
   const isConfigured = isAddress(contractAddress)
   const hasWallet = Boolean(window.ethereum)
+  const isDemoAccount = Boolean(demoPrivateKey)
 
   const getProvider = useCallback(() => {
     if (!window.ethereum) throw new Error('MetaMask was not detected. Install the extension to continue.')
@@ -141,6 +148,20 @@ function App() {
     }
   }, [getProvider, loadRegistry])
 
+  const switchDemoAccount = useCallback(async (privateKey: string, label: string) => {
+    if (!demoMode || !readRpcUrl || !privateKey) return
+    try {
+      const wallet = new Wallet(privateKey, new JsonRpcProvider(readRpcUrl))
+      setDemoPrivateKey(privateKey)
+      setAccount(wallet.address)
+      setNotice(`Local demo switched to ${label}.`)
+      setError('')
+      await loadRegistry(wallet.address)
+    } catch (switchError) {
+      setError(describeError(switchError))
+    }
+  }, [loadRegistry])
+
   useEffect(() => {
     if (!window.ethereum) return undefined
     const refresh = () => void connectWallet(false)
@@ -174,7 +195,9 @@ function App() {
     setError('')
     setNotice('')
     try {
-      const signer = await getProvider().getSigner()
+      const signer = isDemoAccount
+        ? new Wallet(demoPrivateKey, new JsonRpcProvider(readRpcUrl))
+        : await getProvider().getSigner()
       const registry = new Contract(contractAddress, mzansiProofAbi, signer)
       const transaction = await action(registry)
       await transaction.wait()
@@ -258,6 +281,7 @@ function App() {
         <p className="brand-line">Community-verified skills. On-chain. For Mzansi.</p>
         <div className="topbar-actions">
           <div className="network-chip"><span className={chainId ? 'live-dot' : 'live-dot offline'} /> <span>{networkLabel}</span></div>
+          {demoMode && demoAccounts.some((entry) => entry.key) && <div className="demo-switcher" aria-label="Local demo account switcher"><span>Demo account</span>{demoAccounts.filter((entry) => entry.key).map((entry) => <button key={entry.label} type="button" className={isDemoAccount && demoPrivateKey === entry.key ? 'active' : ''} onClick={() => void switchDemoAccount(entry.key, entry.label)}>{entry.label}</button>)}</div>}
           <button className="wallet-button" type="button" onClick={() => void connectWallet()}>
             <WalletCards size={18} />
             {account ? shortenAddress(account) : hasWallet ? 'Connect wallet' : 'Install wallet'}
