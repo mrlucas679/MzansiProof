@@ -7,12 +7,14 @@ MzansiProof records community-reviewed claims of practical skills and experience
 ## Components
 
 ```text
-Claimant wallet ──submit claim──> MzansiProof contract <──review claim── Approved verifier wallet
+Claimant wallet ──submit claim──> MzansiProof contract <──review claim── Different approved verifier
                                          │
-                                         └──read claims──> React and MetaMask interface
+                                         └──read shared state──> React + ethers interface
 ```
 
-The first version has no backend, database, token, payment flow, oracle, or IPFS integration. The React interface will read and write directly through the user's MetaMask wallet.
+The first version has no backend, database, token, payment flow, oracle, or IPFS integration. The React interface reads and writes directly through an Ethereum provider. The public registry doubles as the review inbox: eligible verifiers see evidence and review actions on pending claims submitted by other wallets.
+
+Local demo mode uses two deterministic Anvil accounts for frictionless role switching. Both are approved during local deployment, but neither can review its own claims. Public Sepolia mode uses normal browser-wallet signing and the owner-managed verifier list.
 
 ## On-chain model
 
@@ -35,6 +37,8 @@ The contract keeps a list of claim IDs per claimant so the interface can retriev
 | Public reader | Reads claims and their statuses. |
 
 The contract rejects empty skill names, reviews by unapproved addresses, self-review, repeat review, and unknown claim IDs. Events provide an indexable record of submissions, verifier changes, and reviews.
+
+The frontend repeats these restrictions for clarity, but the Solidity contract remains authoritative. Hiding a button is not a security boundary.
 
 ## Trust and privacy boundaries
 
