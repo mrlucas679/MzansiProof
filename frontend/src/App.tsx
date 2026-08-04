@@ -72,6 +72,7 @@ function App() {
   const [pendingAction, setPendingAction] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [lastTransaction, setLastTransaction] = useState<{ label: string; hash: string; blockNumber: number | null } | null>(null)
   const [demoPrivateKey, setDemoPrivateKey] = useState('')
 
   const isConfigured = isAddress(contractAddress)
@@ -181,7 +182,7 @@ function App() {
 
   const sendTransaction = async (
     label: string,
-    action: (registry: Contract) => Promise<{ wait: () => Promise<unknown> }>,
+    action: (registry: Contract) => Promise<{ hash: string; wait: () => Promise<unknown> }>,
   ) => {
     if (!account) {
       setError('Connect MetaMask before sending a transaction.')
@@ -195,13 +196,15 @@ function App() {
     setPendingAction(label)
     setError('')
     setNotice('')
+    setLastTransaction(null)
     try {
       const signer = isDemoAccount
         ? new Wallet(demoPrivateKey, new JsonRpcProvider(readRpcUrl))
         : await getProvider().getSigner()
       const registry = new Contract(contractAddress, mzansiProofAbi, signer)
       const transaction = await action(registry)
-      await transaction.wait()
+      const receipt = await transaction.wait() as { blockNumber?: number | null }
+      setLastTransaction({ label, hash: transaction.hash, blockNumber: receipt.blockNumber ?? null })
       setNotice(`${label} confirmed on-chain.`)
       await loadRegistry(account)
       return true
@@ -322,6 +325,7 @@ function App() {
         {!isConfigured && <aside className="message warning"><CircleAlert size={19} /><span>Contract not configured. Set <code>VITE_CONTRACT_ADDRESS</code> in <code>frontend/.env</code>.</span></aside>}
         {error && <aside className="message error" role="alert"><X size={19} /><span>{error}</span></aside>}
         {notice && <aside className="message success"><Check size={19} /><span>{notice}</span></aside>}
+        {lastTransaction && <aside className="message success"><Check size={19} /><span>{lastTransaction.label}: <code>{lastTransaction.hash}</code>{lastTransaction.blockNumber !== null && <> · Block {lastTransaction.blockNumber}</>}</span></aside>}
       </div>
 
       <section className="operating-bench" aria-label="MzansiProof workspace">
