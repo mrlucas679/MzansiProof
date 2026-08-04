@@ -401,7 +401,7 @@ function RegistryPanel({ account, claims, expandedClaimId, isConfigured, isLoadi
       <div className="empty-state"><FilePlus2 /><strong>No claims recorded yet</strong><p>Start the registry by submitting public evidence of a practical skill.</p><button type="button" onClick={onSubmit}>Submit the first claim</button></div>
     ) : (
       <div className="claim-ledger">
-        <div className="ledger-head" aria-hidden="true"><span>Claim</span><span>Skill</span><span>Claimant</span><span>Submitted</span><span>Status</span><span /></div>
+        <div className="ledger-head" aria-hidden="true"><span>Claim</span><span>Skill</span><span>Claimant</span><span>Submitted</span><span>Status</span><span>Verifier</span><span /></div>
         {claims.map((claim) => {
           const claimId = claim.id.toString()
           const expanded = expandedClaimId === claimId
@@ -413,6 +413,7 @@ function RegistryPanel({ account, claims, expandedClaimId, isConfigured, isLoadi
               <span className="data-text">{shortenAddress(claim.claimant)}</span>
               <span>{formatTimestamp(claim.submittedAt)}</span>
               <StatusMark status={claim.status} />
+              <span className="data-text">{claim.verifier ? shortenAddress(claim.verifier) : 'Not reviewed'}</span>
               {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             </button>
             {expanded && <ClaimDetails claim={claim} canReview={canReview} pendingAction={pendingAction} onReview={onReview} />}
@@ -428,7 +429,7 @@ function ClaimDetails({ claim, canReview, pendingAction, onReview }: { claim: Di
   return <div className="claim-details">
     <div className="detail-block"><h3>Claim details</h3><dl><div><dt>Skill</dt><dd>{claim.skill}</dd></div><div><dt>Description</dt><dd>{claim.description}</dd></div><div><dt>Claim ID</dt><dd>MP-{claim.id.toString().padStart(4, '0')}</dd></div></dl></div>
     <div className="detail-block"><h3>Evidence seal</h3><dl><div><dt>Claimant</dt><dd className="data-text">{claim.claimant}</dd></div><div><dt>Evidence hash</dt><dd className="data-text">{claim.evidenceHash}</dd></div><div><dt>Submitted</dt><dd>{formatTimestamp(claim.submittedAt)}</dd></div></dl><a href={claim.evidenceURI} target="_blank" rel="noreferrer">Open public evidence <ExternalLink size={15} /></a></div>
-    <div className="detail-block"><h3>Review record</h3>{reviewed ? <dl><div><dt>Decision</dt><dd><StatusMark status={claim.status} /></dd></div><div><dt>Verifier</dt><dd className="data-text">{claim.verifier}</dd></div><div><dt>Reviewed</dt><dd>{formatTimestamp(claim.reviewedAt)}</dd></div></dl> : <p className="pending-copy">This claim is sealed and awaiting an approved verifier.</p>}{canReview && !reviewed && <div className="review-actions"><button type="button" onClick={() => onReview(claim, 'Verify')} disabled={Boolean(pendingAction)}><ShieldCheck size={17} />{pendingAction === 'Verify claim' ? 'Confirming…' : 'Verify claim'}</button><button className="reject-button" type="button" onClick={() => onReview(claim, 'Reject')} disabled={Boolean(pendingAction)}><X size={17} />{pendingAction === 'Reject claim' ? 'Confirming…' : 'Reject claim'}</button></div>}</div>
+    <div className="detail-block"><h3>Review record</h3>{reviewed ? <dl><div><dt>Decision</dt><dd><StatusMark status={claim.status} /></dd></div><div><dt>Verifier</dt><dd className="data-text">{claim.verifier}</dd></div><div><dt>Reviewed</dt><dd>{formatTimestamp(claim.reviewedAt)}</dd></div></dl> : <p className="pending-copy">This claim is sealed and awaiting an approved verifier. No verifier is recorded yet.</p>}{canReview && !reviewed && <div className="review-actions"><button type="button" onClick={() => onReview(claim, 'Verify')} disabled={Boolean(pendingAction)}><ShieldCheck size={17} />{pendingAction === 'Verify claim' ? 'Confirming…' : 'Verify claim'}</button><button className="reject-button" type="button" onClick={() => onReview(claim, 'Reject')} disabled={Boolean(pendingAction)}><X size={17} />{pendingAction === 'Reject claim' ? 'Confirming…' : 'Reject claim'}</button></div>}</div>
   </div>
 }
 
