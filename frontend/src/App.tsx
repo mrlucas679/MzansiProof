@@ -84,6 +84,7 @@ function App() {
   }, [])
 
   const getReadProvider = useCallback((useWallet = false) => {
+    if (demoMode && readRpcUrl) return new JsonRpcProvider(readRpcUrl)
     if (useWallet && window.ethereum) return new BrowserProvider(window.ethereum)
     if (readRpcUrl) return new JsonRpcProvider(readRpcUrl)
     if (window.ethereum) return new BrowserProvider(window.ethereum)
