@@ -10,7 +10,7 @@ Blockchain is appropriate for the record of the decision because the claimant, v
 
 ## MVP actions
 
-- Connect a MetaMask wallet.
+- Connect an injected Ethereum wallet for Sepolia, or use the local demo accounts on Anvil.
 - Submit a skill claim with a description, public evidence URL, and evidence hash.
 - Approve or remove a verifier (contract owner only).
 - Verify or reject a pending claim (approved verifier only; claimants cannot review their own claims).
@@ -32,6 +32,18 @@ The contract owner controls the verifier list. This is a deliberate centralisati
 - Ethereum Sepolia for the public test deployment
 
 ## Run locally
+
+### One-command Docker demonstration
+
+```bash
+docker compose up
+```
+
+Open `http://localhost:5173`. Docker starts Anvil, deploys the contract, seeds the two local demo accounts as approved verifiers, and starts the frontend.
+
+Use the **Owner** and **Claimant** buttons in the top bar. Either account can submit a claim. The other account can inspect its evidence and approve or reject it directly in the public registry. Review controls never appear on a wallet's own claim.
+
+See the [demonstration guide](docs/demo-script.md) for the complete assessment walkthrough.
 
 ### Contract
 
@@ -68,7 +80,7 @@ Then run:
 npm run dev
 ```
 
-Connect MetaMask to Anvil (chain ID `31337`) or Sepolia, depending on the address configured.
+Connect an injected browser wallet to Anvil (chain ID `31337`) or Sepolia, depending on the address configured. The local demo account switcher is enabled only through local environment configuration and must not be enabled for public deployments.
 
 ## Sepolia deployment
 
@@ -84,7 +96,18 @@ The Solidity contract, 13 Foundry tests, deployment script, and wallet-connected
 
 - [Contract architecture](docs/architecture.md)
 - [Learning log](docs/learning-log.md)
+- [Local demonstration guide](docs/demo-script.md)
+- [Sepolia deployment record](docs/sepolia-deployment.md)
 - [Design system](DESIGN.md)
+
+## Known limitations
+
+- The contract owner controls the approved verifier list, so verifier governance is centralised.
+- A verified claim records a verifier's decision; it does not prove that the evidence is objectively true.
+- Evidence URLs may disappear or change. The stored hash only provides a fingerprint for comparison.
+- Wallet addresses are public identifiers and should not be treated as verified real-world identities.
+- Local Anvil data is temporary and visible only to users connected to that local node. Sepolia provides the shared public demonstration.
+- Public Ethereum transactions require gas. The local demo uses valueless Anvil test ETH.
 
 ## What I learned
 
