@@ -15,7 +15,7 @@ import {
   WalletCards,
   X,
 } from 'lucide-react'
-import { BrowserProvider, Contract, JsonRpcProvider, Wallet, isAddress, keccak256, toUtf8Bytes } from 'ethers'
+import { BrowserProvider, Contract, JsonRpcProvider, Wallet, ZeroAddress, isAddress, keccak256, toUtf8Bytes } from 'ethers'
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { mzansiProofAbi } from './contract'
 import evidenceSeal from './assets/evidence-seal.svg'
@@ -180,6 +180,10 @@ function App() {
     if (readRpcUrl) void loadRegistry()
   }, [loadRegistry])
 
+  useEffect(() => {
+    if (!isOwner && activeTab === 'verifiers') setActiveTab('registry')
+  }, [activeTab, isOwner])
+
   const sendTransaction = async (
     label: string,
     action: (registry: Contract) => Promise<{ hash: string; wait: () => Promise<unknown> }>,
@@ -332,7 +336,7 @@ function App() {
         <nav className="tabs" aria-label="Workspace sections">
           <button className={activeTab === 'registry' ? 'active' : ''} onClick={() => setActiveTab('registry')} type="button"><FileCheck2 size={18} /> Public registry <span>{claims.length}</span></button>
           <button className={activeTab === 'submit' ? 'active' : ''} onClick={() => setActiveTab('submit')} type="button"><FilePlus2 size={18} /> Submit claim</button>
-          <button className={activeTab === 'verifiers' ? 'active' : ''} onClick={() => setActiveTab('verifiers')} type="button"><UserRoundCog size={18} /> Verifier controls <span>{isOwner ? 'Owner' : <LockKeyhole size={13} />}</span></button>
+          {isOwner && <button className={activeTab === 'verifiers' ? 'active' : ''} onClick={() => setActiveTab('verifiers')} type="button"><UserRoundCog size={18} /> Verifier setup <span>Owner</span></button>}
         </nav>
 
         {activeTab === 'registry' && (
@@ -409,17 +413,17 @@ function RegistryPanel({ account, claims, expandedClaimId, isConfigured, isLoadi
         {claims.map((claim) => {
           const claimId = claim.id.toString()
           const expanded = expandedClaimId === claimId
-          const canReview = isVerifier && account.toLowerCase() !== claim.claimant.toLowerCase()
+          const isOwnClaim = Boolean(account) && account.toLowerCase() === claim.claimant.toLowerCase()
+          const canReview = isVerifier && !isOwnClaim
+          const showQuickReview = canReview && claim.status === 'Pending'
           return <article className={`claim-row ${expanded ? 'expanded' : ''}`} key={claimId}>
-            <button className="claim-summary" type="button" onClick={() => onExpand(expanded ? null : claimId)} aria-expanded={expanded}>
-              <span className="serial">MP-{claimId.padStart(4, '0')}</span>
-              <strong>{claim.skill}</strong>
-              <span className="data-text">{shortenAddress(claim.claimant)}</span>
-              <span>{formatTimestamp(claim.submittedAt)}</span>
-              <StatusMark status={claim.status} />
-              <span className="data-text">{claim.verifier ? shortenAddress(claim.verifier) : 'Not reviewed'}</span>
-              {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
+            <div className="claim-summary">
+              <button className="claim-toggle" type="button" onClick={() => onExpand(expanded ? null : claimId)} aria-expanded={expanded}>
+                <span className="serial">MP-{claimId.padStart(4, '0')}</span><strong>{claim.skill}</strong><span className="data-text">{shortenAddress(claim.claimant)}</span><span>{formatTimestamp(claim.submittedAt)}</span><StatusMark status={claim.status} /><span className="data-text">{claim.verifier && claim.verifier !== ZeroAddress ? shortenAddress(claim.verifier) : 'Not reviewed'}</span>{expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+              {showQuickReview && <div className="claim-inline-actions"><a href={claim.evidenceURI} target="_blank" rel="noreferrer">Inspect evidence <ExternalLink size={14} /></a><button type="button" onClick={() => onReview(claim, 'Verify')} disabled={Boolean(pendingAction)}><ShieldCheck size={16} /> Approve</button><button className="reject-button" type="button" onClick={() => onReview(claim, 'Reject')} disabled={Boolean(pendingAction)}><X size={16} /> Reject</button></div>}
+              {isOwnClaim && claim.status === 'Pending' && <span className="own-claim-note">Your claim · another verifier must review it</span>}
+            </div>
             {expanded && <ClaimDetails claim={claim} canReview={canReview} pendingAction={pendingAction} onReview={onReview} />}
           </article>
         })}

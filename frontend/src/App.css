@@ -1,10 +1,15 @@
-.app-shell { max-width: 1480px; min-height: 100vh; margin: 0 auto; background: var(--paper); box-shadow: 0 14px 45px rgba(7, 29, 51, .14); }
+.app-shell { width: 100%; max-width: 1480px; min-height: 100vh; margin: 0 auto; overflow-x: clip; background: var(--paper); box-shadow: 0 14px 45px rgba(7, 29, 51, .14); }
 .topbar { min-height: 74px; padding: 0 28px; display: flex; align-items: center; gap: 24px; color: #fff; background: var(--ink); }
 .brand { display: flex; align-items: center; gap: 11px; color: #fff; text-decoration: none; font: 700 1.75rem/1 var(--display); letter-spacing: .01em; text-transform: uppercase; }
 .brand > span:last-child span { color: var(--signal); }
 .brand-mark { width: 39px; height: 39px; display: grid; place-items: center; color: var(--signal); border: 1px solid #7390a5; clip-path: polygon(25% 0, 75% 0, 100% 25%, 100% 75%, 75% 100%, 25% 100%, 0 75%, 0 25%); }
 .brand-line { margin: 0; padding-left: 24px; color: #b8c9d5; border-left: 1px solid #60768a; font-size: .88rem; }
 .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 15px; }
+.demo-switcher { padding: 4px; display: flex; align-items: center; gap: 4px; border: 1px solid #456178; }
+.demo-switcher > span { padding: 0 8px; color: #b8c9d5; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; }
+.demo-switcher button { min-height: 32px; padding: 0 10px; color: #fff; background: transparent; border: 1px solid transparent; font-weight: 700; }
+.demo-switcher button:hover { background: #173a54; }
+.demo-switcher button.active { color: var(--ink); background: var(--signal); border-color: var(--signal); }
 .network-chip { min-height: 42px; padding: 8px 13px; display: flex; align-items: center; gap: 8px; color: #d9e4eb; border: 1px solid #456178; font-size: .82rem; }
 .review-inbox { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--line); background: #f8fafb; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; }
@@ -60,7 +65,8 @@
 .message-stack:empty { display: none; }
 .message { margin: 16px 24px 0; padding: 12px 14px; display: flex; align-items: flex-start; gap: 10px; border: 1px solid; font-size: .9rem; }
 .message svg { flex: 0 0 auto; }
-.message code { font-family: var(--mono); font-size: .82rem; }
+.message span { min-width: 0; overflow-wrap: anywhere; }
+.message code { font-family: var(--mono); font-size: .82rem; overflow-wrap: anywhere; }
 .message.warning { color: #5c4100; background: #fff5c9; border-color: #c18a00; }
 .message.error { color: #80171d; background: #ffebec; border-color: var(--rejected); }
 .message.success { color: #07582f; background: #e4f7eb; border-color: var(--verified); }
@@ -76,15 +82,22 @@
 .panel-heading h2, .form-intro h2 { margin: 0; font: 700 2.2rem/.95 var(--display); letter-spacing: -.01em; text-transform: uppercase; }
 .panel-heading p { margin: 7px 0 0; color: var(--muted); }
 .claim-ledger { width: 100%; }
-.ledger-head, .claim-summary { display: grid; grid-template-columns: .7fr 1.5fr 1.05fr 1fr .8fr 1.1fr 24px; align-items: center; gap: 14px; }
+.ledger-head, .claim-toggle { display: grid; grid-template-columns: .7fr 1.5fr 1.05fr 1fr .8fr 1.1fr 24px; align-items: center; gap: 14px; }
 .ledger-head { padding: 11px 20px; color: #fff; background: var(--ink-soft); font: 600 .76rem var(--display); letter-spacing: .09em; text-transform: uppercase; }
 .claim-row { border-bottom: 1px solid var(--rule); }
 .claim-row:last-child { border-bottom: 0; }
-.claim-summary { width: 100%; min-height: 65px; padding: 12px 20px; color: var(--ink); background: var(--surface); border: 0; text-align: left; }
-.claim-summary:hover { background: #edf2f3; }
+.claim-summary { padding: 12px 20px; background: var(--surface); }
 .claim-row.expanded .claim-summary { background: #f4f0d8; box-shadow: inset 4px 0 var(--signal); }
-.claim-summary strong { font-size: .98rem; }
-.claim-summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claim-toggle { width: 100%; min-height: 42px; padding: 0; color: var(--ink); background: transparent; border: 0; text-align: left; }
+.claim-toggle:hover { color: #184d6e; }
+.claim-toggle strong { font-size: .98rem; }
+.claim-toggle > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.claim-inline-actions { margin-top: 12px; padding-top: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 9px; border-top: 1px solid var(--rule); }
+.claim-inline-actions a, .claim-inline-actions button { min-height: 38px; padding: 0 13px; display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
+.claim-inline-actions a { margin-right: auto; color: var(--ink); }
+.claim-inline-actions button { color: var(--ink); background: var(--signal); border: 1px solid var(--ink); }
+.claim-inline-actions .reject-button { color: #fff; background: var(--rejected); }
+.own-claim-note { margin-top: 10px; display: block; color: var(--muted); font-size: .8rem; }
 .serial, .data-text { font-family: var(--mono); font-size: .78rem; overflow-wrap: anywhere; }
 .status-mark { width: max-content; display: inline-flex; align-items: center; gap: 6px; font: 700 .76rem var(--display); letter-spacing: .07em; text-transform: uppercase; }
 .status-mark.verified { color: var(--verified); }
@@ -140,6 +153,8 @@ footer { padding: 0 28px 28px; display: flex; justify-content: space-between; ga
 
 @media (max-width: 980px) {
   .brand-line { display: none; }
+  .topbar { flex-wrap: wrap; padding-block: 12px; }
+  .topbar-actions { width: 100%; margin-left: 0; flex-wrap: wrap; }
   .hero { grid-template-columns: 1fr .72fr; }
   .hero-copy { border-bottom: 1px solid var(--rule); }
   .seal-stage { border-right: 0; border-bottom: 1px solid var(--rule); }
@@ -148,8 +163,8 @@ footer { padding: 0 28px 28px; display: flex; justify-content: space-between; ga
   .status-rail > div:nth-child(2) { border-right: 0; }
   .status-rail > div:nth-child(-n+2) { border-bottom: 1px solid #4a667a; }
   .ledger-head { display: none; }
-  .claim-summary { grid-template-columns: .75fr 1.5fr 1fr .85fr 24px; }
-  .claim-summary > span:nth-child(3) { display: none; }
+  .claim-toggle { grid-template-columns: .75fr 1.5fr 1fr .85fr 24px; }
+  .claim-toggle > span:nth-child(3), .claim-toggle > span:nth-child(6) { display: none; }
   .claim-details { grid-template-columns: 1fr 1fr; row-gap: 28px; }
   .detail-block:nth-child(2) { border-right: 0; }
   .detail-block:last-child { padding-left: 0; grid-column: 1 / -1; padding-top: 25px; border-top: 1px solid var(--rule); }
@@ -160,8 +175,17 @@ footer { padding: 0 28px 28px; display: flex; justify-content: space-between; ga
   .brand { font-size: 1.45rem; }
   .brand-mark { width: 34px; height: 34px; }
   .topbar-actions { width: 100%; margin: 0; }
+  .demo-switcher { width: 100%; order: 3; }
+  .demo-switcher > span { margin-right: auto; }
   .network-chip { flex: 1; }
   .wallet-button { padding: 0 12px; }
+  .claim-summary { padding: 14px; }
+  .claim-toggle { grid-template-columns: 1fr auto; gap: 8px; }
+  .claim-toggle > * { display: none; }
+  .claim-toggle > strong, .claim-toggle > svg { display: block; }
+  .claim-toggle > strong { font-size: 1.08rem; }
+  .claim-inline-actions { align-items: stretch; flex-direction: column; }
+  .claim-inline-actions a, .claim-inline-actions button { width: 100%; justify-content: center; }
   .hero-copy, .custody { padding: 35px 20px; }
   .hero { grid-template-columns: 1fr; }
   .hero-copy, .seal-stage { border-right: 0; }
@@ -179,12 +203,9 @@ footer { padding: 0 28px 28px; display: flex; justify-content: space-between; ga
   .status-rail > div { border-right: 0; border-bottom: 1px solid #4a667a; }
   .message { margin-inline: 12px; }
   .operating-bench { margin: 16px 12px; }
-  .tabs { overflow-x: auto; }
-  .tabs button { min-width: max-content; padding: 0 15px; }
+  .tabs button { min-width: 0; padding: 0 12px; flex: 1; justify-content: center; }
   .panel-heading { padding: 20px; align-items: flex-start; flex-direction: column; }
   .panel-heading .secondary-button { width: 100%; }
-  .claim-summary { min-height: 82px; padding: 12px 14px; grid-template-columns: .72fr 1.4fr .85fr 20px; gap: 9px; }
-  .claim-summary > span:nth-child(3), .claim-summary > span:nth-child(4) { display: none; }
   .claim-details { padding: 24px 20px; grid-template-columns: 1fr; }
   .detail-block, .detail-block:first-child, .detail-block:last-child { padding: 0 0 22px; border-right: 0; border-bottom: 1px solid var(--rule); }
   .detail-block + .detail-block { padding-top: 22px; }

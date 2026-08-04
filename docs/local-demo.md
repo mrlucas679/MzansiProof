@@ -10,7 +10,9 @@ docker compose up
 
 Open http://localhost:5173. Anvil's JSON-RPC endpoint is http://localhost:8545 and its chain ID is `31337`.
 
-When `VITE_DEMO_MODE=true` is configured locally, the top bar shows **Owner** and **Claimant** buttons. Use **Claimant** to submit a claim, then switch to **Owner** to approve a verifier. These buttons sign through local Anvil test keys only; they are intentionally unavailable for Sepolia deployments.
+When `VITE_DEMO_MODE=true` is configured locally, the top bar shows **Owner** and **Claimant** buttons. The local deployment automatically approves both deterministic test accounts as verifiers. Either account can submit a claim, and the other account can inspect its evidence and approve or reject it directly in the public registry. A wallet never receives review buttons for its own claims.
+
+The account switcher signs through local Anvil test keys only. It is intentionally unavailable for Sepolia deployments.
 
 ## Test accounts
 
